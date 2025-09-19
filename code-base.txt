@@ -1,0 +1,1224 @@
+# JACKPOT BETTING SYSTEM - COMPLETE CODEBASE
+
+## ===============================
+## MAIN APPLICATION
+## ===============================
+
+// HomeworkApplication.java
+package com.mytest.homework;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class HomeworkApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(HomeworkApplication.class, args);
+    }
+}
+
+## ===============================
+## CONTROLLERS
+## ===============================
+
+// BetController.java
+package com.mytest.homework.controller;
+
+import com.mytest.homework.data.dto.BetDto;
+import com.mytest.homework.messaging.BetMessageProducer;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.validation.annotation.Validated;
+
+/**
+ * REST controller for bet operations.
+ * Follows Single Responsibility Principle - only handles HTTP requests.
+ * Follows Dependency Inversion Principle - depends on abstraction (BetMessageProducer).
+ */
+@RestController
+@RequestMapping("/bets")
+@RequiredArgsConstructor
+@Validated
+@Tag(name = "Bet Management", description = "API for managing and publishing bets")
+public class BetController {
+
+    private final BetMessageProducer betMessageProducer;
+
+    @PostMapping("/publish")
+    @Operation(summary = "Publish a bet", description = "Publishes a new bet to the Kafka messaging system")
+    public ResponseEntity<String> publishBet(@RequestBody @Valid BetDto betDto) {
+        betMessageProducer.sendToKafka(betDto);
+        return ResponseEntity.ok("Bet published successfully");
+    }
+}
+
+// JackpotController.java
+package com.mytest.homework.controller;
+
+import com.mytest.homework.service.JackpotService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+
+/**
+ * REST controller for jackpot operations.
+ * Follows Single Responsibility Principle - only handles jackpot HTTP requests.
+ */
+@RestController
+@RequestMapping("/jackpots")
+@RequiredArgsConstructor
+@Tag(name = "Jackpot Management", description = "API for jackpot reward evaluation")
+public class JackpotController {
+
+    private final JackpotService jackpotService;
+
+    @PostMapping("/evaluate/{betId}")
+    @Operation(summary = "Evaluate jackpot reward", description = "Evaluates if a specific bet wins the jackpot reward")
+    public ResponseEntity<String> evaluateJackpotReward(@PathVariable UUID betId) {
+        BigDecimal rewardAmount = jackpotService.evaluateJackpotReward(betId);
+
+        if (rewardAmount != null) {
+            return ResponseEntity.ok("Congratulations! You won the jackpot: " + rewardAmount);
+        } else {
+            return ResponseEntity.ok("No jackpot reward for this bet");
+        }
+    }
+}
+
+## ===============================
+## DATA TRANSFER OBJECTS (DTOs)
+## ===============================
+
+// BetDto.java
+package com.mytest.homework.data.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotNull;
+import java.math.BigDecimal;
+import java.util.UUID;
+
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+public class BetDto {
+
+    @NotNull(message = "betId must not be null")
+    private UUID betId;
+
+    @NotNull(message = "userId must not be null")
+    private UUID userId;
+
+    @NotNull(message = "jackpotId must not be null")
+    private UUID jackpotId;
+
+    @NotNull(message = "amount must not be null")
+    @DecimalMin(value = "0.01", message = "amount must be greater than zero")
+    private BigDecimal amount;
+}
+
+## ===============================
+## ENTITIES
+## ===============================
+
+// Bet.java
+package com.mytest.homework.data.entity;
+
+import jakarta.persistence.*;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.AllArgsConstructor;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+/**
+ * JPA entity representing a bet in the database.
+ */
+@Entity
+@Table(name = "bets")
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class Bet {
+
+    @Id
+    @Column(name = "bet_id")
+    private UUID betId;
+
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
+
+    @Column(name = "jackpot_id", nullable = false)
+    private UUID jackpotId;
+
+    @Column(name = "amount", nullable = false, precision = 19, scale = 2)
+    private BigDecimal amount;
+
+    @Column(name = "created_at", nullable = false)
+    private LocalDateTime createdAt;
+
+    @PrePersist
+    public void prePersist() {
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
+    }
+}
+
+// Jackpot.java
+package com.mytest.homework.data.entity;
+
+import jakarta.persistence.*;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.AllArgsConstructor;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+/**
+ * JPA entity representing a jackpot in the database.
+ */
+@Entity
+@Table(name = "jackpots")
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class Jackpot {
+
+    @Id
+    @Column(name = "jackpot_id")
+    private UUID jackpotId;
+
+    @Column(name = "initial_pool_value", nullable = false, precision = 19, scale = 2)
+    private BigDecimal initialPoolValue;
+
+    @Column(name = "current_pool_value", nullable = false, precision = 19, scale = 2)
+    private BigDecimal currentPoolValue;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "contribution_type", nullable = false)
+    private ContributionType contributionType;
+
+    @Column(name = "contribution_percentage", nullable = false, precision = 5, scale = 2)
+    private BigDecimal contributionPercentage;
+
+    @Column(name = "contribution_decay_rate", precision = 5, scale = 2)
+    private BigDecimal contributionDecayRate;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reward_type", nullable = false)
+    private RewardType rewardType;
+
+    @Column(name = "reward_chance_percentage", nullable = false, precision = 5, scale = 2)
+    private BigDecimal rewardChancePercentage;
+
+    @Column(name = "reward_chance_increase_rate", precision = 5, scale = 2)
+    private BigDecimal rewardChanceIncreaseRate;
+
+    @Column(name = "reward_chance_pool_limit", precision = 19, scale = 2)
+    private BigDecimal rewardChancePoolLimit;
+
+    @Column(name = "created_at", nullable = false)
+    private LocalDateTime createdAt;
+
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
+    @PrePersist
+    public void prePersist() {
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
+        if (currentPoolValue == null) {
+            currentPoolValue = initialPoolValue;
+        }
+    }
+
+    @PreUpdate
+    public void preUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
+
+    public enum ContributionType {
+        FIXED, VARIABLE
+    }
+
+    public enum RewardType {
+        FIXED, VARIABLE
+    }
+}
+
+// JackpotContribution.java
+package com.mytest.homework.data.entity;
+
+import jakarta.persistence.*;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.AllArgsConstructor;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+/**
+ * JPA entity representing a jackpot contribution in the database.
+ */
+@Entity
+@Table(name = "jackpot_contributions")
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class JackpotContribution {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.AUTO)
+    private UUID id;
+
+    @Column(name = "bet_id", nullable = false)
+    private UUID betId;
+
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
+
+    @Column(name = "jackpot_id", nullable = false)
+    private UUID jackpotId;
+
+    @Column(name = "stake_amount", nullable = false, precision = 19, scale = 2)
+    private BigDecimal stakeAmount;
+
+    @Column(name = "contribution_amount", nullable = false, precision = 19, scale = 2)
+    private BigDecimal contributionAmount;
+
+    @Column(name = "current_jackpot_amount", nullable = false, precision = 19, scale = 2)
+    private BigDecimal currentJackpotAmount;
+
+    @Column(name = "created_at", nullable = false)
+    private LocalDateTime createdAt;
+
+    @PrePersist
+    public void prePersist() {
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
+    }
+}
+
+// JackpotReward.java
+package com.mytest.homework.data.entity;
+
+import jakarta.persistence.*;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.AllArgsConstructor;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+/**
+ * JPA entity representing a jackpot reward in the database.
+ */
+@Entity
+@Table(name = "jackpot_rewards")
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class JackpotReward {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.AUTO)
+    private UUID id;
+
+    @Column(name = "bet_id", nullable = false)
+    private UUID betId;
+
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
+
+    @Column(name = "jackpot_id", nullable = false)
+    private UUID jackpotId;
+
+    @Column(name = "jackpot_reward_amount", nullable = false, precision = 19, scale = 2)
+    private BigDecimal jackpotRewardAmount;
+
+    @Column(name = "created_at", nullable = false)
+    private LocalDateTime createdAt;
+
+    @PrePersist
+    public void prePersist() {
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
+    }
+}
+
+## ===============================
+## MAPPERS
+## ===============================
+
+// BetMapper.java
+package com.mytest.homework.data.mapper;
+
+import com.mytest.homework.data.dto.BetDto;
+import com.mytest.homework.data.entity.Bet;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.factory.Mappers;
+
+@Mapper(componentModel = "spring")
+public interface BetMapper {
+    BetMapper INSTANCE = Mappers.getMapper(BetMapper.class);
+
+    @Mapping(target = "createdAt", expression = "java(java.time.LocalDateTime.now())")
+    Bet toEntity(BetDto betDto);
+
+    BetDto toDto(Bet bet);
+}
+
+## ===============================
+## EXCEPTIONS
+## ===============================
+
+// BetNotFoundException.java
+package com.mytest.homework.exception;
+
+/**
+ * Custom exception thrown when a bet is not found.
+ */
+public class BetNotFoundException extends RuntimeException {
+    public BetNotFoundException(String message) {
+        super(message);
+    }
+
+    public BetNotFoundException(String message, Throwable cause) {
+        super(message, cause);
+    }
+}
+
+// JackpotException.java
+package com.mytest.homework.exception;
+
+/**
+ * Custom exception thrown for jackpot-related errors.
+ */
+public class JackpotException extends RuntimeException {
+    public JackpotException(String message) {
+        super(message);
+    }
+
+    public JackpotException(String message, Throwable cause) {
+        super(message, cause);
+    }
+}
+
+// GlobalExceptionHandler.java
+package com.mytest.homework.exception;
+
+import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.kafka.KafkaException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ControllerAdvice;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
+
+import java.util.stream.Collectors;
+
+@ControllerAdvice
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    @ResponseBody
+    public ResponseEntity<String> handleValidationException(MethodArgumentNotValidException ex) {
+        String errorMsg = ex.getBindingResult().getFieldErrors().stream()
+                .map(error -> error.getField() + ": " + error.getDefaultMessage())
+                .collect(Collectors.joining("; "));
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorMsg);
+    }
+
+    @ExceptionHandler(KafkaException.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    @ResponseBody
+    public ResponseEntity<String> handleKafkaException(KafkaException ex) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Kafka error: " + ex.getMessage());
+    }
+
+    @ExceptionHandler(DataAccessException.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    @ResponseBody
+    public ResponseEntity<String> handleDatabaseException(DataAccessException ex) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Database error: " + ex.getMessage());
+    }
+
+    @ExceptionHandler(BetNotFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    @ResponseBody
+    public ResponseEntity<String> handleBetNotFoundException(BetNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Bet not found: " + ex.getMessage());
+    }
+
+    @ExceptionHandler(JackpotException.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    @ResponseBody
+    public ResponseEntity<String> handleJackpotException(JackpotException ex) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Jackpot error: " + ex.getMessage());
+    }
+
+    @ExceptionHandler(Exception.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    @ResponseBody
+    public ResponseEntity<String> handleGenericException(Exception ex) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Unexpected error: " + ex.getMessage());
+    }
+}
+
+## ===============================
+## MESSAGING INTERFACES
+## ===============================
+
+// BetMessageProcessor.java
+package com.mytest.homework.messaging;
+
+import com.mytest.homework.data.dto.BetDto;
+
+/**
+ * Interface for processing bet messages.
+ * Follows Single Responsibility Principle by defining only processing operations.
+ */
+public interface BetMessageProcessor {
+
+    /**
+     * Processes a received bet message
+     * @param betDto the bet data to process
+     */
+    void processBet(BetDto betDto);
+}
+
+// BetMessageProducer.java
+package com.mytest.homework.messaging;
+
+import com.mytest.homework.data.dto.BetDto;
+
+/**
+ * Interface for sending bet messages to Kafka.
+ * Follows Interface Segregation Principle by defining only producer-related operations.
+ */
+public interface BetMessageProducer {
+
+    /**
+     * Sends a bet to the Kafka topic
+     * @param betDto the bet data to send
+     */
+    void sendToKafka(BetDto betDto);
+}
+
+## ===============================
+## MESSAGING IMPLEMENTATIONS
+## ===============================
+
+// BetMessageProcessorImpl.java
+package com.mytest.homework.messaging.impl;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mytest.homework.data.dto.BetDto;
+import com.mytest.homework.messaging.BetMessageProcessor;
+import com.mytest.homework.service.BetService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.stereotype.Service;
+
+/**
+ * Implementation of BetMessageProcessor.
+ * Handles Kafka message consumption only - delegates business logic to BetService.
+ * Follows Single Responsibility Principle - only handles messaging concerns.
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class BetMessageProcessorImpl implements BetMessageProcessor {
+
+    private final BetService betService;
+    private final ObjectMapper objectMapper;
+
+    @KafkaListener(topics = "jackpot-bets", groupId = "jackpot-group")
+    public void consumeBetMessage(String message) {
+        try {
+            log.info("Received bet message: {}", message);
+
+            BetDto betDto = objectMapper.readValue(message, BetDto.class);
+            processBet(betDto);
+
+        } catch (Exception e) {
+            log.error("Error processing bet message: {}", message, e);
+            throw new RuntimeException("Failed to process bet message", e);
+        }
+    }
+
+    @Override
+    public void processBet(BetDto betDto) {
+        // Delegate to BetService for all business logic
+        betService.processBet(betDto);
+    }
+}
+
+// BetMessageProducerImpl.java
+package com.mytest.homework.messaging.impl;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mytest.homework.data.dto.BetDto;
+import com.mytest.homework.messaging.BetMessageProducer;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.stereotype.Service;
+
+/**
+ * Implementation of BetMessageProducer.
+ * Handles sending bet messages to Kafka.
+ * Follows Single Responsibility Principle - only produces messages.
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class BetMessageProducerImpl implements BetMessageProducer {
+
+    private final KafkaTemplate<String, String> kafkaTemplate;
+    private final ObjectMapper objectMapper;
+    private static final String TOPIC = "jackpot-bets";
+
+    @Override
+    public void sendToKafka(BetDto betDto) {
+        try {
+            String message = objectMapper.writeValueAsString(betDto);
+            kafkaTemplate.send(TOPIC, betDto.getBetId().toString(), message);
+            log.info("Sent bet message to Kafka: {}", betDto.getBetId());
+        } catch (Exception e) {
+            log.error("Error sending bet message to Kafka: {}", betDto.getBetId(), e);
+            throw new RuntimeException("Failed to send bet message", e);
+        }
+    }
+}
+
+## ===============================
+## REPOSITORIES
+## ===============================
+
+// BetRepository.java
+package com.mytest.homework.repository;
+
+import com.mytest.homework.data.entity.Bet;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.UUID;
+
+/**
+ * Repository interface for Bet entity operations.
+ */
+@Repository
+public interface BetRepository extends JpaRepository<Bet, UUID> {
+}
+
+// JackpotRepository.java
+package com.mytest.homework.repository;
+
+import com.mytest.homework.data.entity.Jackpot;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.UUID;
+
+/**
+ * Repository interface for Jackpot entity operations.
+ */
+@Repository
+public interface JackpotRepository extends JpaRepository<Jackpot, UUID> {
+}
+
+// JackpotContributionRepository.java
+package com.mytest.homework.repository;
+
+import com.mytest.homework.data.entity.JackpotContribution;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.UUID;
+
+/**
+ * Repository interface for JackpotContribution entity operations.
+ */
+@Repository
+public interface JackpotContributionRepository extends JpaRepository<JackpotContribution, UUID> {
+}
+
+// JackpotRewardRepository.java
+package com.mytest.homework.repository;
+
+import com.mytest.homework.data.entity.JackpotReward;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.UUID;
+
+/**
+ * Repository interface for JackpotReward entity operations.
+ */
+@Repository
+public interface JackpotRewardRepository extends JpaRepository<JackpotReward, UUID> {
+}
+
+## ===============================
+## SERVICE INTERFACES
+## ===============================
+
+// BetService.java
+package com.mytest.homework.service;
+
+import com.mytest.homework.data.dto.BetDto;
+
+/**
+ * Service interface for bet processing operations.
+ * Follows Interface Segregation Principle by defining only bet-related operations.
+ */
+public interface BetService {
+
+    /**
+     * Processes a bet according to business requirements:
+     * 1. Validates jackpot exists
+     * 2. Calculates contribution using strategy pattern
+     * 3. Saves bet to database
+     * 4. Creates jackpot contribution record
+     *
+     * @param betDto the bet data to process
+     * @throws JackpotException if jackpot doesn't exist
+     */
+    void processBet(BetDto betDto);
+}
+
+// JackpotService.java
+package com.mytest.homework.service;
+
+import com.mytest.homework.data.dto.BetDto;
+import java.math.BigDecimal;
+import java.util.UUID;
+
+/**
+ * Service interface for jackpot operations.
+ * Follows Interface Segregation Principle by defining only jackpot-related operations.
+ */
+public interface JackpotService {
+
+    /**
+     * Processes jackpot contribution for a bet
+     * @param betDto the bet data to process
+     */
+    void processJackpotContribution(BetDto betDto);
+
+    /**
+     * Evaluates if a bet wins the jackpot reward
+     * @param betId the bet ID to evaluate
+     * @return the reward amount if won, null if no reward
+     */
+    BigDecimal evaluateJackpotReward(UUID betId);
+}
+
+## ===============================
+## STRATEGY INTERFACES
+## ===============================
+
+// ContributionStrategy.java
+package com.mytest.homework.service.strategy;
+
+import com.mytest.homework.data.entity.Jackpot;
+import java.math.BigDecimal;
+
+/**
+ * Strategy pattern for different contribution calculation methods.
+ */
+public interface ContributionStrategy {
+    BigDecimal calculateContribution(Jackpot jackpot, BigDecimal betAmount);
+    boolean supports(Jackpot.ContributionType contributionType);
+}
+
+// RewardStrategy.java
+package com.mytest.homework.service.strategy;
+
+import com.mytest.homework.data.entity.Jackpot;
+import java.math.BigDecimal;
+
+/**
+ * Strategy pattern for different reward calculation methods.
+ */
+public interface RewardStrategy {
+    BigDecimal calculateRewardChance(Jackpot jackpot);
+    boolean supports(Jackpot.RewardType rewardType);
+}
+
+## ===============================
+## STRATEGY IMPLEMENTATIONS
+## ===============================
+
+// FixedContributionStrategy.java
+package com.mytest.homework.service.strategy;
+
+import com.mytest.homework.data.entity.Jackpot;
+import org.springframework.stereotype.Component;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
+/**
+ * Fixed percentage contribution strategy.
+ */
+@Component
+public class FixedContributionStrategy implements ContributionStrategy {
+
+    @Override
+    public BigDecimal calculateContribution(Jackpot jackpot, BigDecimal betAmount) {
+        return betAmount.multiply(jackpot.getContributionPercentage())
+                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+    }
+
+    @Override
+    public boolean supports(Jackpot.ContributionType contributionType) {
+        return Jackpot.ContributionType.FIXED.equals(contributionType);
+    }
+}
+
+// VariableContributionStrategy.java
+package com.mytest.homework.service.strategy;
+
+import com.mytest.homework.data.entity.Jackpot;
+import org.springframework.stereotype.Component;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
+/**
+ * Variable percentage contribution strategy.
+ * Contribution decreases as jackpot pool increases.
+ */
+@Component
+public class VariableContributionStrategy implements ContributionStrategy {
+
+    @Override
+    public BigDecimal calculateContribution(Jackpot jackpot, BigDecimal betAmount) {
+        // Variable contribution decreases as pool increases
+        BigDecimal poolRatio = jackpot.getCurrentPoolValue()
+                .divide(jackpot.getInitialPoolValue(), 4, RoundingMode.HALF_UP);
+        BigDecimal decayFactor = BigDecimal.ONE.subtract(
+                poolRatio.multiply(jackpot.getContributionDecayRate().divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP))
+        );
+        BigDecimal adjustedPercentage = jackpot.getContributionPercentage().multiply(decayFactor);
+
+        return betAmount.multiply(adjustedPercentage)
+                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+    }
+
+    @Override
+    public boolean supports(Jackpot.ContributionType contributionType) {
+        return Jackpot.ContributionType.VARIABLE.equals(contributionType);
+    }
+}
+
+// FixedRewardStrategy.java
+package com.mytest.homework.service.strategy;
+
+import com.mytest.homework.data.entity.Jackpot;
+import org.springframework.stereotype.Component;
+import java.math.BigDecimal;
+
+/**
+ * Fixed reward chance strategy.
+ */
+@Component
+public class FixedRewardStrategy implements RewardStrategy {
+
+    @Override
+    public BigDecimal calculateRewardChance(Jackpot jackpot) {
+        return jackpot.getRewardChancePercentage();
+    }
+
+    @Override
+    public boolean supports(Jackpot.RewardType rewardType) {
+        return Jackpot.RewardType.FIXED.equals(rewardType);
+    }
+}
+
+// VariableRewardStrategy.java
+package com.mytest.homework.service.strategy;
+
+import com.mytest.homework.data.entity.Jackpot;
+import org.springframework.stereotype.Component;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
+/**
+ * Variable reward chance strategy.
+ * Chance increases as jackpot pool grows.
+ */
+@Component
+public class VariableRewardStrategy implements RewardStrategy {
+
+    @Override
+    public BigDecimal calculateRewardChance(Jackpot jackpot) {
+        // Variable chance increases as pool increases
+        if (jackpot.getRewardChancePoolLimit() != null &&
+            jackpot.getCurrentPoolValue().compareTo(jackpot.getRewardChancePoolLimit()) >= 0) {
+            return BigDecimal.valueOf(100); // 100% chance if limit reached
+        }
+
+        BigDecimal poolRatio = jackpot.getCurrentPoolValue()
+                .divide(jackpot.getInitialPoolValue(), 4, RoundingMode.HALF_UP);
+        BigDecimal increaseAmount = poolRatio.multiply(jackpot.getRewardChanceIncreaseRate());
+
+        return jackpot.getRewardChancePercentage().add(increaseAmount)
+                .min(BigDecimal.valueOf(100)); // Cap at 100%
+    }
+
+    @Override
+    public boolean supports(Jackpot.RewardType rewardType) {
+        return Jackpot.RewardType.VARIABLE.equals(rewardType);
+    }
+}
+
+## ===============================
+## STRATEGY FACTORIES
+## ===============================
+
+// ContributionStrategyFactory.java
+package com.mytest.homework.service.strategy;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import com.mytest.homework.data.entity.Jackpot;
+import java.util.List;
+
+/**
+ * Factory pattern for contribution strategies.
+ * Follows Open/Closed Principle - new strategies can be added without modifying existing code.
+ */
+@Component
+@RequiredArgsConstructor
+public class ContributionStrategyFactory {
+
+    private final List<ContributionStrategy> strategies;
+
+    public ContributionStrategy getStrategy(Jackpot.ContributionType contributionType) {
+        return strategies.stream()
+                .filter(strategy -> strategy.supports(contributionType))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("No strategy found for contribution type: " + contributionType));
+    }
+}
+
+// RewardStrategyFactory.java
+package com.mytest.homework.service.strategy;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import com.mytest.homework.data.entity.Jackpot;
+import java.util.List;
+
+/**
+ * Factory pattern for reward strategies.
+ * Follows Open/Closed Principle - new reward strategies can be added without modifying existing code.
+ */
+@Component
+@RequiredArgsConstructor
+public class RewardStrategyFactory {
+
+    private final List<RewardStrategy> strategies;
+
+    public RewardStrategy getStrategy(Jackpot.RewardType rewardType) {
+        return strategies.stream()
+                .filter(strategy -> strategy.supports(rewardType))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("No strategy found for reward type: " + rewardType));
+    }
+}
+
+## ===============================
+## SERVICE IMPLEMENTATIONS
+## ===============================
+
+// BetServiceImpl.java
+package com.mytest.homework.service.impl;
+
+import com.mytest.homework.data.dto.BetDto;
+import com.mytest.homework.data.entity.Bet;
+import com.mytest.homework.data.entity.Jackpot;
+import com.mytest.homework.data.entity.JackpotContribution;
+import com.mytest.homework.data.mapper.BetMapper;
+import com.mytest.homework.exception.JackpotException;
+import com.mytest.homework.repository.BetRepository;
+import com.mytest.homework.repository.JackpotContributionRepository;
+import com.mytest.homework.repository.JackpotRepository;
+import com.mytest.homework.service.BetService;
+import com.mytest.homework.service.strategy.ContributionStrategy;
+import com.mytest.homework.service.strategy.ContributionStrategyFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.Optional;
+
+/**
+ * Service for bet processing following SOLID principles.
+ * Single Responsibility: Only handles bet processing logic
+ * Open/Closed: Extensible via strategy pattern for new contribution types
+ * Liskov Substitution: Uses interfaces for dependencies
+ * Interface Segregation: Depends only on needed interfaces
+ * Dependency Inversion: Depends on abstractions, not concretions
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class BetServiceImpl implements BetService {
+
+    private final BetRepository betRepository;
+    private final JackpotRepository jackpotRepository;
+    private final JackpotContributionRepository jackpotContributionRepository;
+    private final BetMapper betMapper;
+    private final ContributionStrategyFactory contributionStrategyFactory;
+
+    @Override
+    @Transactional
+    public void processBet(BetDto betDto) {
+        log.info("Processing bet: {}", betDto.getBetId());
+
+        // 1. Validate jackpot exists (requirement: bet must contribute to matching jackpot)
+        Jackpot jackpot = validateAndGetJackpot(betDto.getJackpotId());
+
+        // 2. Calculate contribution using strategy pattern
+        ContributionStrategy strategy = contributionStrategyFactory.getStrategy(jackpot.getContributionType());
+        BigDecimal contributionAmount = strategy.calculateContribution(jackpot, betDto.getAmount());
+
+        // 3. Save bet only after successful jackpot validation
+        Bet savedBet = saveBet(betDto);
+
+        // 4. Process jackpot contribution
+        processJackpotContribution(savedBet, jackpot, contributionAmount);
+
+        log.info("Successfully processed bet: {} with contribution: {}", betDto.getBetId(), contributionAmount);
+    }
+
+    private Jackpot validateAndGetJackpot(java.util.UUID jackpotId) {
+        Optional<Jackpot> jackpotOpt = jackpotRepository.findById(jackpotId);
+        if (jackpotOpt.isEmpty()) {
+            throw new JackpotException("Jackpot not found with ID: " + jackpotId + ". Bet cannot be processed.");
+        }
+        return jackpotOpt.get();
+    }
+
+    private Bet saveBet(BetDto betDto) {
+        Bet bet = betMapper.toEntity(betDto);
+        Bet savedBet = betRepository.save(bet);
+        log.info("Saved bet to database: {}", savedBet.getBetId());
+        return savedBet;
+    }
+
+    private void processJackpotContribution(Bet bet, Jackpot jackpot, BigDecimal contributionAmount) {
+        // Update jackpot pool
+        BigDecimal newPoolValue = jackpot.getCurrentPoolValue().add(contributionAmount);
+        jackpot.setCurrentPoolValue(newPoolValue);
+        jackpotRepository.save(jackpot);
+
+        // Save contribution record (as per requirements)
+        JackpotContribution contribution = createJackpotContribution(bet, jackpot, contributionAmount, newPoolValue);
+        jackpotContributionRepository.save(contribution);
+
+        log.info("Processed jackpot contribution - Bet: {}, Contribution: {}, New Pool: {}",
+                bet.getBetId(), contributionAmount, newPoolValue);
+    }
+
+    private JackpotContribution createJackpotContribution(Bet bet, Jackpot jackpot, BigDecimal contributionAmount, BigDecimal newPoolValue) {
+        JackpotContribution contribution = new JackpotContribution();
+        contribution.setBetId(bet.getBetId());
+        contribution.setUserId(bet.getUserId());
+        contribution.setJackpotId(bet.getJackpotId());
+        contribution.setStakeAmount(bet.getAmount()); // Full bet amount as stake
+        contribution.setContributionAmount(contributionAmount); // Calculated contribution
+        contribution.setCurrentJackpotAmount(newPoolValue);
+        return contribution;
+    }
+}
+
+// JackpotServiceImpl.java
+package com.mytest.homework.service.impl;
+
+import com.mytest.homework.data.dto.BetDto;
+import com.mytest.homework.data.entity.Jackpot;
+import com.mytest.homework.data.entity.JackpotReward;
+import com.mytest.homework.data.entity.Bet;
+import com.mytest.homework.repository.JackpotRepository;
+import com.mytest.homework.repository.JackpotRewardRepository;
+import com.mytest.homework.repository.BetRepository;
+import com.mytest.homework.service.JackpotService;
+import com.mytest.homework.service.strategy.RewardStrategy;
+import com.mytest.homework.service.strategy.RewardStrategyFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.Optional;
+import java.util.Random;
+import java.util.UUID;
+
+/**
+ * Implementation of JackpotService using Strategy Pattern.
+ * Follows Single Responsibility Principle - handles jackpot operations only.
+ * Follows Open/Closed Principle - extensible for new reward types via strategy pattern.
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class JackpotServiceImpl implements JackpotService {
+
+    private final JackpotRepository jackpotRepository;
+    private final JackpotRewardRepository jackpotRewardRepository;
+    private final BetRepository betRepository;
+    private final RewardStrategyFactory rewardStrategyFactory;
+    private final Random random = new Random();
+
+    @Override
+    @Transactional
+    public BigDecimal evaluateJackpotReward(UUID betId) {
+        Optional<Bet> betOpt = betRepository.findById(betId);
+        if (betOpt.isEmpty()) {
+            log.warn("Bet not found with ID: {}", betId);
+            return null;
+        }
+
+        Bet bet = betOpt.get();
+        Optional<Jackpot> jackpotOpt = jackpotRepository.findById(bet.getJackpotId());
+
+        if (jackpotOpt.isEmpty()) {
+            log.warn("Jackpot not found with ID: {}", bet.getJackpotId());
+            return null;
+        }
+
+        Jackpot jackpot = jackpotOpt.get();
+
+        // Use strategy pattern for reward calculation
+        RewardStrategy strategy = rewardStrategyFactory.getStrategy(jackpot.getRewardType());
+        BigDecimal rewardChance = strategy.calculateRewardChance(jackpot);
+
+        // Generate random number between 0 and 100
+        double randomValue = random.nextDouble() * 100;
+
+        if (BigDecimal.valueOf(randomValue).compareTo(rewardChance) <= 0) {
+            // Winner! Award the jackpot
+            BigDecimal rewardAmount = jackpot.getCurrentPoolValue();
+
+            // Reset jackpot to initial value
+            jackpot.setCurrentPoolValue(jackpot.getInitialPoolValue());
+            jackpotRepository.save(jackpot);
+
+            // Save reward record
+            JackpotReward reward = new JackpotReward();
+            reward.setBetId(betId);
+            reward.setUserId(bet.getUserId());
+            reward.setJackpotId(bet.getJackpotId());
+            reward.setJackpotRewardAmount(rewardAmount);
+
+            jackpotRewardRepository.save(reward);
+
+            log.info("Jackpot won! Bet: {}, Reward: {}", betId, rewardAmount);
+            return rewardAmount;
+        }
+
+        log.info("No jackpot reward for bet: {}, chance was: {}%, random: {}",
+                betId, rewardChance, randomValue);
+        return null;
+    }
+
+    // Note: processJackpotContribution is now handled in BetService
+    // This follows Single Responsibility Principle
+    @Override
+    public void processJackpotContribution(BetDto betDto) {
+        // This method is deprecated - contribution processing is now handled in BetService
+        // to ensure proper transaction management and business logic flow
+        log.warn("processJackpotContribution called directly - this should be handled via BetService");
+    }
+}
+
+## ===============================
+## BUSINESS FLOW DESCRIPTION
+## ===============================
+
+JACKPOT BETTING SYSTEM - BUSINESS FLOW:
+
+1. **BET PUBLICATION FLOW:**
+   - User submits bet via POST /bets/publish endpoint
+   - BetController validates request and delegates to BetMessageProducer
+   - BetMessageProducerImpl serializes BetDto to JSON and sends to Kafka topic "jackpot-bets"
+   - System returns immediate confirmation to user (async processing)
+
+2. **BET PROCESSING FLOW:**
+   - BetMessageProcessorImpl consumes messages from "jackpot-bets" Kafka topic
+   - Deserializes JSON back to BetDto and delegates to BetService
+   - BetService validates jackpot exists (throws JackpotException if not found)
+   - Uses ContributionStrategyFactory to get appropriate strategy (Fixed/Variable)
+   - Calculates contribution amount based on jackpot configuration
+   - Saves bet to database (only after successful validation)
+   - Updates jackpot pool with contribution amount
+   - Creates JackpotContribution record with all required audit fields
+   - All operations happen in single transaction for data consistency
+
+3. **JACKPOT EVALUATION FLOW:**
+   - User requests jackpot evaluation via POST /jackpots/evaluate/{betId}
+   - JackpotController delegates to JackpotService
+   - JackpotService validates bet and jackpot exist
+   - Uses RewardStrategyFactory to get appropriate strategy (Fixed/Variable)
+   - Calculates reward chance based on jackpot configuration
+   - Generates random number and compares against calculated chance
+   - If winner: awards jackpot amount, resets pool to initial value, saves JackpotReward record
+   - Returns reward amount or null (no win)
+
+4. **STRATEGY PATTERNS IMPLEMENTED:**
+   - ContributionStrategy: Fixed (constant %) vs Variable (decreases as pool grows)
+   - RewardStrategy: Fixed (constant chance) vs Variable (increases as pool grows, 100% at limit)
+   - Factory patterns manage strategy selection based on jackpot configuration
+   - Extensible design allows adding new strategies without modifying existing code
+
+5. **DATA PERSISTENCE:**
+   - Bets table: Stores all placed bets with timestamps
+   - Jackpots table: Configuration and current pool values
+   - JackpotContributions table: Audit trail of all contributions with amounts
+   - JackpotRewards table: Records of all jackpot wins with amounts
+
+6. **SOLID PRINCIPLES APPLIED:**
+   - Single Responsibility: Each class has one clear purpose
+   - Open/Closed: Extensible via strategy pattern without modification
+   - Liskov Substitution: All strategies implement common interfaces
+   - Interface Segregation: Separate interfaces for different concerns
+   - Dependency Inversion: Dependencies on abstractions, not concrete classes
+
+7. **ERROR HANDLING:**
+   - Global exception handler manages all application errors
+   - Custom exceptions for domain-specific errors (BetNotFoundException, JackpotException)
+   - Validation errors return meaningful messages to clients
+   - All database operations are transactional to ensure consistency

@@ -1,0 +1,476 @@
+{
+  "info": {
+    "name": "Jackpot Betting System API",
+    "description": "Complete API collection for testing the Jackpot Betting System with automated bet publishing and jackpot evaluation",
+    "version": "1.0.0",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "jackpotId",
+      "value": "456b7890-c123-4def-9012-345678901234",
+      "type": "string"
+    },
+    {
+      "key": "lastBetId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Bet Management",
+      "item": [
+        {
+          "name": "Publish Bet - Standard",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Generate UUIDs for this request",
+                  "pm.globals.set('betId', pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.globals.set('userId', pm.variables.replaceIn('{{$guid}}'));",
+                  "",
+                  "// Store betId for later use in jackpot evaluation",
+                  "pm.collectionVariables.set('lastBetId', pm.globals.get('betId'));"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response contains success message', function () {",
+                  "    pm.expect(pm.response.text()).to.include('Bet published successfully');",
+                  "});",
+                  "",
+                  "pm.test('Response time is less than 2000ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"betId\": \"{{betId}}\",\n  \"userId\": \"{{userId}}\",\n  \"jackpotId\": \"{{jackpotId}}\",\n  \"amount\": 50.00\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/bets/publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bets",
+                "publish"
+              ]
+            },
+            "description": "Publishes a standard bet with 50.00 amount to the jackpot betting system"
+          }
+        },
+        {
+          "name": "Publish Bet - Minimum Amount",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Minimum bet amount accepted', function () {",
+                  "    pm.expect(pm.response.text()).to.include('Bet published successfully');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"betId\": \"{{$guid}}\",\n  \"userId\": \"{{$guid}}\",\n  \"jackpotId\": \"{{jackpotId}}\",\n  \"amount\": 0.01\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/bets/publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bets",
+                "publish"
+              ]
+            },
+            "description": "Tests the minimum bet amount (0.01) validation"
+          }
+        },
+        {
+          "name": "Publish Bet - Large Amount",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Large bet amount accepted', function () {",
+                  "    pm.expect(pm.response.text()).to.include('Bet published successfully');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"betId\": \"{{$guid}}\",\n  \"userId\": \"{{$guid}}\",\n  \"jackpotId\": \"{{jackpotId}}\",\n  \"amount\": 1000.00\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/bets/publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bets",
+                "publish"
+              ]
+            },
+            "description": "Tests a large bet amount to verify system handles high-value bets"
+          }
+        },
+        {
+          "name": "Publish Bet - Invalid (Validation Test)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test('Validation error message present', function () {",
+                  "    pm.expect(pm.response.text()).to.include('must not be null');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"betId\": null,\n  \"userId\": \"{{$guid}}\",\n  \"jackpotId\": \"{{jackpotId}}\",\n  \"amount\": -10.00\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/bets/publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bets",
+                "publish"
+              ]
+            },
+            "description": "Tests validation by sending invalid data (null betId and negative amount)"
+          }
+        }
+      ],
+      "description": "Collection of requests for managing and publishing bets"
+    },
+    {
+      "name": "Jackpot Management",
+      "item": [
+        {
+          "name": "Evaluate Jackpot - Last Published Bet",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Wait 3 seconds for bet processing",
+                  "setTimeout(function(){}, 3000);",
+                  "",
+                  "// Check if we have a bet ID to evaluate",
+                  "if (!pm.collectionVariables.get('lastBetId')) {",
+                  "    throw new Error('No bet ID available. Please run \"Publish Bet - Standard\" first.');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Jackpot evaluation completed', function () {",
+                  "    const responseText = pm.response.text();",
+                  "    pm.expect(responseText).to.satisfy(function(text) {",
+                  "        return text.includes('Congratulations! You won the jackpot') || ",
+                  "               text.includes('No jackpot reward for this bet');",
+                  "    });",
+                  "});",
+                  "",
+                  "// Log the result",
+                  "console.log('Jackpot Evaluation Result:', pm.response.text());"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/jackpots/evaluate/{{lastBetId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "jackpots",
+                "evaluate",
+                "{{lastBetId}}"
+              ]
+            },
+            "description": "Evaluates the jackpot reward for the last published bet"
+          }
+        },
+        {
+          "name": "Evaluate Jackpot - Specific Bet ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 404', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 404]);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test('Jackpot evaluation response is valid', function () {",
+                  "        const responseText = pm.response.text();",
+                  "        pm.expect(responseText).to.satisfy(function(text) {",
+                  "            return text.includes('Congratulations! You won the jackpot') || ",
+                  "                   text.includes('No jackpot reward for this bet');",
+                  "        });",
+                  "    });",
+                  "} else if (pm.response.code === 404) {",
+                  "    pm.test('Bet not found message', function () {",
+                  "        pm.expect(pm.response.text()).to.include('Bet not found');",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/jackpots/evaluate/123e4567-e89b-12d3-a456-426614174000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "jackpots",
+                "evaluate",
+                "123e4567-e89b-12d3-a456-426614174000"
+              ]
+            },
+            "description": "Evaluates jackpot for a specific bet ID (may not exist)"
+          }
+        }
+      ],
+      "description": "Collection of requests for jackpot evaluation and management"
+    },
+    {
+      "name": "System Health & Documentation",
+      "item": [
+        {
+          "name": "Health Check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Application is healthy', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response time is acceptable', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(1000);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/actuator/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
+            },
+            "description": "Checks if the application is running and healthy"
+          }
+        },
+        {
+          "name": "Swagger UI",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/swagger-ui/index.html",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swagger-ui",
+                "index.html"
+              ]
+            },
+            "description": "Opens the Swagger UI for interactive API documentation"
+          }
+        },
+        {
+          "name": "OpenAPI Specification",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('OpenAPI spec is available', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test('API info is present', function () {",
+                  "    const response = pm.response.json();",
+                  "    pm.expect(response).to.have.property('info');",
+                  "    pm.expect(response.info).to.have.property('title');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v3/api-docs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v3",
+                "api-docs"
+              ]
+            },
+            "description": "Retrieves the OpenAPI specification in JSON format"
+          }
+        }
+      ],
+      "description": "System health checks and documentation endpoints"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Global pre-request script",
+          "console.log('Making request to:', pm.request.url);",
+          "",
+          "// Set timestamp for this request",
+          "pm.globals.set('timestamp', new Date().toISOString());"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Global test script",
+          "console.log('Response status:', pm.response.code);",
+          "console.log('Response time:', pm.response.responseTime + 'ms');",
+          "",
+          "// Global assertion for all requests",
+          "pm.test('Response is successful', function () {",
+          "    pm.expect(pm.response.code).to.be.oneOf([200, 201, 400, 404]);",
+          "});"
+        ]
+      }
+    }
+  ]
+}
+
